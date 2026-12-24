@@ -1,33 +1,49 @@
-// Scan the input once as bytes: remember a pending single space when a
-// space or tab follows content, flush it only when real content arrives,
-// drop it at a newline or at line start, and copy every other byte
-// through unchanged. Working on bytes is safe here because spaces, tabs
-// and newlines are ASCII and never appear inside a multibyte UTF-8
-// sequence.
-import fs from "node:fs";
-const I = process.env.MAKEFUN_INPUT_DIR || "/input";
-const O = process.env.MAKEFUN_OUTPUT_DIR || "/output";
-fs.mkdirSync(O, { recursive: true });
-for (const f of fs.readdirSync(I)) {
-  if (!f.endsWith(".in")) continue;
-  const b = fs.readFileSync(I + "/" + f);
-  const out = Buffer.allocUnsafe(b.length);
-  let o = 0;
-  let lineStart = true;
-  let pendingSpace = false;
-  for (let i = 0; i < b.length; i++) {
-    const c = b[i];
-    if (c === 10) {
-      pendingSpace = false;
-      out[o++] = 10;
-      lineStart = true;
-    } else if (c === 32 || c === 9) {
-      if (!lineStart) pendingSpace = true;
+// Byte-level whitespace normalizer. One pass over each file with two
+// flags: `atContent` tracks whether the current line has emitted a
+// non-blank byte yet, and `queuedBlank` remembers that at least one
+// space or tab was seen since the last content byte. The queued blank
+// becomes a single space only when the next content byte arrives, so
+// leading runs and trailing runs vanish and interior runs collapse.
+// Byte-wise processing is UTF-8 safe because 0x09, 0x0a and 0x20 can
+// never occur as continuation bytes of a multibyte sequence.
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+const TAB = 0x09;
+const NEWLINE = 0x0a;
+const SPACE = 0x20;
+
+const inputDir = process.env.MAKEFUN_INPUT_DIR || "/input";
+const outputDir = process.env.MAKEFUN_OUTPUT_DIR || "/output";
+
+mkdirSync(outputDir, { recursive: true });
+
+for (const entry of readdirSync(inputDir)) {
+  if (!entry.endsWith(".in")) continue;
+
+  const src = readFileSync(join(inputDir, entry));
+  const dst = Buffer.allocUnsafe(src.length);
+  let length = 0;
+  let atContent = false;
+  let queuedBlank = false;
+
+  for (let i = 0; i < src.length; i++) {
+    const byte = src[i];
+    if (byte === NEWLINE) {
+      dst[length++] = NEWLINE;
+      atContent = false;
+      queuedBlank = false;
+    } else if (byte === SPACE || byte === TAB) {
+      if (atContent) queuedBlank = true;
     } else {
-      if (pendingSpace) { out[o++] = 32; pendingSpace = false; }
-      out[o++] = c;
-      lineStart = false;
+      if (queuedBlank) {
+        dst[length++] = SPACE;
+        queuedBlank = false;
+      }
+      dst[length++] = byte;
+      atContent = true;
     }
   }
-  fs.writeFileSync(O + "/" + f.slice(0, -3) + ".out", out.subarray(0, o));
+
+  writeFileSync(join(outputDir, entry.slice(0, -3) + ".out"), dst.subarray(0, length));
 }
