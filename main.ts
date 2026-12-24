@@ -1,0 +1,27 @@
+import fs from "node:fs";
+const I = process.env.MAKEFUN_INPUT_DIR || "/input";
+const O = process.env.MAKEFUN_OUTPUT_DIR || "/output";
+fs.mkdirSync(O, { recursive: true });
+for (const f of fs.readdirSync(I)) {
+  if (!f.endsWith(".in")) continue;
+  const b = fs.readFileSync(I + "/" + f);
+  const out = Buffer.allocUnsafe(b.length);
+  let o = 0;
+  let lineStart = true;
+  let pendingSpace = false;
+  for (let i = 0; i < b.length; i++) {
+    const c = b[i];
+    if (c === 10) {
+      pendingSpace = false;
+      out[o++] = 10;
+      lineStart = true;
+    } else if (c === 32 || c === 9) {
+      if (!lineStart) pendingSpace = true;
+    } else {
+      if (pendingSpace) { out[o++] = 32; pendingSpace = false; }
+      out[o++] = c;
+      lineStart = false;
+    }
+  }
+  fs.writeFileSync(O + "/" + f.slice(0, -3) + ".out", out.subarray(0, o));
+}
