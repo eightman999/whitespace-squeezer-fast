@@ -1,7 +1,9 @@
 // Scan the input once as bytes: remember a pending single space when a
 // space or tab follows content, flush it only when real content arrives,
 // drop it at a newline or at line start, and copy every other byte
-// through unchanged.
+// through unchanged. Working on bytes is safe here because spaces, tabs
+// and newlines are ASCII and never appear inside a multibyte UTF-8
+// sequence.
 import fs from "node:fs";
 const I = process.env.MAKEFUN_INPUT_DIR || "/input";
 const O = process.env.MAKEFUN_OUTPUT_DIR || "/output";
